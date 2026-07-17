@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mon Univers — Shal & Vimo (Live)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- Ajout de PeerJS pour le P2P Live -->
+<script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+
+<style>
+  :root{
+    --void:#0b0a0c;
+    --shal-bg:#14120f; --shal-bg2:#1c1915; --shal-card:#201c17;
+    --shal-accent:#92a888; --shal-gold:#d8bd82; --shal-text:#f3efe6; --shal-dim:#b8b0a2;
+    --vimo-bg:#100d0f; --vimo-bg2:#1a1315; --vimo-card:#1d1517;
+    --vimo-accent:#b0524f; --vimo-gold:#cda250; --vimo-text:#f1e9e6; --vimo-dim:#b7a8a6;
+    --display: 'Fraunces', serif;
+    --body: 'Inter', sans-serif;
+    --mono: 'IBM Plex Mono', monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; width:100%; overflow:hidden;}
+  body{ font-family:var(--body); background:var(--void); color:#f3efe6; display: flex; flex-direction: column;}
+  button{font-family:inherit; cursor:pointer;}
+  input,select{font-family:inherit;}
+  ::selection{background:var(--shal-gold); color:#14120f;}
+  a{color:inherit;}
+  
+  /* BARRE LIVE SYSTEM (STYLE DISCORD) */
+  .live-bar {
+    background: #110f12;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    z-index: 999;
+    font-size: 13px;
+  }
+  .live-status { display: flex; align-items: center; gap: 8px; font-family: var(--mono); }
+  .status-dot { width: 8px; height: 8px; background: #666; border-radius: 50%; }
+  .status-dot.active { background: #e0534f; animation: pulse 1.5s infinite; }
+  .live-controls { display: flex; gap: 10px; }
+  .live-btn { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 6px 12px; border-radius: 6px; font-size: 12px; transition: all 0.2s; }
+  .live-btn:hover { background: rgba(255,255,255,0.15); }
+  .live-btn.primary { background: #5865F2; border-color: transparent; } /* Discord Blue */
+  .live-btn.primary:hover { background: #4752C4; }
+  .live-input { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; width: 140px; outline: none; }
+  
+  /* CONTENEUR DU LIVESTREAM COMPARTAGÉ */
+  #live-video-container {
+    display: none;
+    background: #000;
+    width: 100%;
+    max-height: 300px;
+    position: relative;
+    border-bottom: 2px solid var(--vimo-accent);
+  }
+  #live-video-container.active { display: block; }
+  #remote-video { width: 100%; max-height: 300px; object-fit: contain; display: block; margin: 0 auto; }
+  .live-badge { position: absolute; top: 10px; left: 10px; background: #e0534f; color: #fff; padding: 3px 8px; border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: bold; text-transform: uppercase; }
+
+  @keyframes pulse { 0% { opacity: 0.4; } 50% { opacity: 1; } 100% { opacity: 0.4; } }
+
+  .view{
+    display:none; 
+    height:calc(100vh - 45px); 
+    width:100vw;
+    position:absolute;
+    top:45px; left:0;
+    overflow-y:auto;
+  }
+  .view.active{display:flex; flex-direction:column;}
+
+  /* ===================== HOME ===================== */
+  #view-home.active{ display:flex; flex-direction:row; }
+  .half{ flex:1; position:relative; display:flex; align-items:center; justify-content:center; height:100%; padding:40px; overflow:hidden; transition:flex .5s ease; }
+  .half:hover{flex:1.15;}
+  .half-shal{ background:radial-gradient(120% 100% at 20% 20%, var(--shal-bg2), var(--shal-bg)); }
+  .half-vimo{ background:radial-gradient(120% 100% at 80% 20%, var(--vimo-bg2), var(--vimo-bg)); }
+  .seam{ width:3px; background:linear-gradient(180deg, var(--shal-gold), var(--vimo-gold)); box-shadow:0 0 24px rgba(216,189,130,.5), 0 0 24px rgba(205,162,80,.5); position:relative; z-index:5; }
+  .home-title{ position:absolute; top:44px; left:0; right:0; text-align:center; font-family:var(--display); font-weight:300; font-style:italic; letter-spacing:.08em; font-size:15px; color:#cfc7bb; z-index:6; text-transform:uppercase; }
+  .half-content{ text-align:center; position:relative; z-index:2; }
+  .half-eyebrow{ font-family:var(--mono); font-size:11px; letter-spacing:.25em; text-transform:uppercase; opacity:.7; margin-bottom:14px; }
+  .half-shal .half-eyebrow{color:var(--shal-accent);}
+  .half-vimo .half-eyebrow{color:var(--vimo-accent);}
+  .half-name{ font-family:var(--display); font-size:clamp(48px,9vw,96px); font-weight:600; line-height:.9; }
+  .half-shal .half-name{color:var(--shal-text);}
+  .half-vimo .half-name{color:var(--vimo-text);}
+  .half-sub{ margin-top:16px; font-size:14.5px; max-width:280px; margin-left:auto; margin-right:auto; }
+  .half-shal .half-sub{color:var(--shal-dim);}
+  .half-vimo .half-sub{color:var(--vimo-dim);}
+  .half-count{ margin-top:26px; font-family:var(--mono); font-size:12px; letter-spacing:.05em; }
+  .half-shal .half-count{color:var(--shal-gold);}
+  .half-vimo .half-count{color:var(--vimo-gold);}
+  .enter-btn{ margin-top:30px; padding:12px 28px; border-radius999px; border:1px solid currentColor; background:transparent; font-size:13px; letter-spacing:.06em; transition:all .25s ease; position:relative; z-index:10; }
+  .half-shal .enter-btn{color:var(--shal-text); border-color:var(--shal-accent);}
+  .half-shal .enter-btn:hover{background:var(--shal-accent); color:var(--shal-bg);}
+  .half-vimo .enter-btn{color:var(--vimo-text); border-color:var(--vimo-accent);}
+  .half-vimo .enter-btn:hover{background:var(--vimo-accent); color:var(--vimo-bg);}
+  .groove-deco{ position:absolute; width:520px; height:520px; border-radius:50%; border:1px solid rgba(146,168,136,.12); top:50%; left:50%; transform:translate(-50%,-50%); pointer-events:none; }
+  .groove-deco::before, .groove-deco::after{ content:''; position:absolute; inset:60px; border-radius:50%; border:1px solid rgba(146,168,136,.09); }
+  .groove-deco::after{ inset:130px; border-color:rgba(146,168,136,.07); }
+  .strip-deco{ position:absolute; top:0; bottom:0; width:34px; background-image:repeating-linear-gradient(180deg, rgba(205,162,80,.16) 0 14px, transparent 14px 30px); opacity:.6; }
+  .strip-left{ left:26px; } .strip-right{ right:26px; }
+
+  @media (max-width:760px){
+    #view-home.active{ flex-direction:column; }
+    .seam{ width:100%; height:3px; background:linear-gradient(90deg, var(--shal-gold), var(--vimo-gold)); }
+    .half:hover{flex:1;}
+    .home-title{ top:20px; font-size:12px; }
+    .view { top: 90px; height: calc(100vh - 90px); }
+    .live-bar { flex-wrap: wrap; height: auto; }
+  }
+
+  /* ===================== GATE SCREEN ===================== */
+  #view-gate.active { display: flex; align-items: center; justify-content: center; text-align: center; }
+  .gate-container { animation: fadeIn 0.4s ease forwards; }
+  .gate-eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; margin-bottom: 20px; opacity: 0.5; }
+  .gate-name { font-family: var(--display); font-size: clamp(40px, 6vw, 72px); font-weight: 600; letter-spacing: 0.02em; margin-bottom: 24px; line-height: 1; }
+  .gate-loader { width: 60px; height: 2px; background: rgba(255, 255, 255, 0.1); margin: 0 auto; position: relative; overflow: hidden; border-radius: 2px; }
+  .gate-loader-bar { position: absolute; height: 100%; width: 40%; background: currentColor; left: -50%; animation: loadingTravel 1.1s infinite ease-in-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes loadingTravel { 0% { left: -40%; } 50% { left: 100%; } 100% { left: 100%; } }
+
+  /* ===================== UNIVERSE LAYOUT ===================== */
+  .u-nav{ display:flex; align-items:center; justify-content:space-between; padding:20px clamp(20px,5vw,56px); position:sticky; top:0; z-index:20; backdrop-filter:blur(10px); }
+  .u-nav-left{ display:flex; align-items:center; gap:18px; }
+  .back-link{ display:flex; align-items:center; gap:6px; font-size:13px; opacity:.75; border:none; background:none; padding:6px 10px; border-radius:8px; transition:opacity .2s; color: inherit; }
+  .back-link:hover{ opacity:1; }
+  .u-logo{ font-family:var(--display); font-weight:600; font-size:20px; letter-spacing:.02em; }
+  .add-btn{ border:none; border-radius:999px; padding:11px 22px; font-size:13px; font-weight:600; letter-spacing:.03em; transition:transform .15s ease, filter .2s ease; }
+  .add-btn:hover{ transform:translateY(-1px); filter:brightness(1.08); }
+  .u-hero{ padding:10px clamp(20px,5vw,56px) 30px; }
+  .u-hero-eyebrow{ font-family:var(--mono); font-size:11px; letter-spacing:.2em; text-transform:uppercase; opacity:.65; }
+  .u-hero-title{ font-family:var(--display); font-weight:600; font-size:clamp(30px,5vw,48px); margin-top:8px; }
+  .u-hero-sub{ margin-top:8px; font-size:14px; opacity:.7; max-width:520px; }
+  .toolbar{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:0 clamp(20px,5vw,56px) 20px; }
+  .toolbar input[type=text], .toolbar select{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); color:inherit; padding:10px 14px; border-radius:10px; font-size:13px; outline:none; }
+  .toolbar input[type=text]{ min-width:220px; flex:1; max-width:320px; }
+  .grid{ display:grid; gap:22px; padding:0 clamp(20px,5vw,56px) 80px; }
+  .grid-shal{ grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); }
+  .grid-vimo{ grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); }
+  .empty-state{ margin:40px clamp(20px,5vw,56px); padding:50px 30px; text-align:center; border-radius:16px; border:1px dashed rgba(255,255,255,.15); font-size:14px; opacity:.7; }
+
+  /* ---- Card styles ---- */
+  .track-card{ background:var(--shal-card); border-radius:14px; padding:12px; position:relative; overflow:hidden; transition:transform .2s ease, box-shadow .2s ease; }
+  .track-card:hover{ transform:translateY(-4px); box-shadow:0 14px 30px rgba(0,0,0,.35); }
+  .cover-wrap{ position:relative; width:100%; aspect-ratio:1/1; border-radius:10px; overflow:hidden; background:#2a251e; margin-bottom:12px; cursor:pointer; }
+  .cover-wrap img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .cover-wrap .no-cover{ display:flex; align-items:center; justify-content:center; height:100%; font-family:var(--display); font-size:34px; color:var(--shal-accent); opacity:.5; }
+  .film-card{ background:var(--vimo-card); border-radius:10px; overflow:hidden; position:relative; transition:transform .25s ease, box-shadow .25s ease; }
+  .film-card:hover{ transform:translateY(-6px) rotate(-.4deg); box-shadow:0 18px 34px rgba(0,0,0,.45); }
+  .poster-wrap{ position:relative; width:100%; aspect-ratio:2/3; background:#241a1c; cursor:pointer; }
+  .poster-wrap img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .poster-wrap .no-poster{ display:flex; align-items:center; justify-content:center; height:100%; font-family:var(--display); font-size:30px; color:var(--vimo-accent); opacity:.5; text-align:center; padding:10px; }
+  .t-title{ font-weight:600; font-size:14.5px; line-height:1.3; }
+  .t-artist{ font-size:12.5px; color:var(--shal-dim); margin-top:2px; }
+  .t-meta{ display:flex; gap:8px; align-items:center; margin-top:8px; font-family:var(--mono); font-size:10.5px; color:var(--shal-accent); flex-wrap:wrap; }
+  .tag{ background:rgba(146,168,136,.14); padding:3px 8px; border-radius:6px; }
+  .card-actions{ position:absolute; top:10px; right:10px; display:flex; gap:6px; opacity:0; transition:opacity .2s; z-index:15; }
+  .track-card:hover .card-actions, .film-card:hover .card-actions{ opacity:1; }
+  .icon-btn{ width:28px; height:28px; border-radius:50%; border:none; background:rgba(0,0,0,.55); color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center; }
+  audio.mini-player{ width:100%; margin-top:10px; height:30px; }
+  .film-body{ padding:12px; }
+  .f-type{ font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--vimo-gold); }
+  .f-title{ font-weight:600; font-size:13.5px; margin-top:4px; line-height:1.25; }
+  .f-director{ font-size:11.5px; color:var(--vimo-dim); margin-top:2px; }
+  .f-meta{ display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+  .f-year{ font-family:var(--mono); font-size:10.5px; color:var(--vimo-dim); }
+  .stars{ font-size:11px; color:var(--vimo-gold); letter-spacing:1px; }
+  video.vimo-player { width:100%; margin-top:10px; border-radius:6px; background:#000; }
+
+  /* ===================== MODALS ===================== */
+  .modal-overlay{ position:fixed; inset:0; background:rgba(6,5,6,.72); backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; z-index:100; padding:20px; }
+  .modal-overlay.active{ display:flex; }
+  .modal{ width:100%; max-width:440px; background:#1a1717; border-radius:16px; padding:28px; border:1px solid rgba(255,255,255,.08); max-height:88vh; overflow-y:auto; }
+  .modal h3{ font-family:var(--display); font-size:22px; margin-bottom:18px; }
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:11.5px; opacity:.65; margin-bottom:6px; }
+  .field input, .field select{ width:100%; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); padding:10px 12px; border-radius:9px; color:inherit; font-size:13.5px; outline:none; }
+  .field input[type=file] { padding:6px; font-size:12px; }
+  .field-row{ display:flex; gap:10px; }
+  .field-row .field{ flex:1; }
+  .star-picker{ display:flex; gap:6px; font-size:22px; }
+  .star-picker span{ cursor:pointer; opacity:.3; }
+  .star-picker span.active{ opacity:1; }
+  .modal-actions{ display:flex; gap:10px; margin-top:22px; }
+  .btn-primary, .btn-ghost{ flex:1; padding:12px; border-radius:10px; border:none; font-size:13.5px; font-weight:600; }
+  .btn-ghost{ background:transparent; border:1px solid rgba(255,255,255,.15); color:#eee; }
+  .toast{ position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); background:#1f1c19; border:1px solid rgba(255,255,255,.12); padding:12px 20px; border-radius:10px; font-size:13px; opacity:0; pointer-events:none; transition:all .3s ease; z-index:200; }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- DISCORD-LIKE BARRE LIVE SYSTEM -->
+<div class="live-bar">
+  <div class="live-status">
+    <div id="live-dot" class="status-dot"></div>
+    <span id="live-status-text">Déconnecté du réseau live</span>
+  </div>
+  <div class="live-controls">
+    <input type="text" id="peer-id-input" class="live-input" placeholder="Ton ID unique...">
+    <button class="live-btn" onclick="initLiveSystem()">Se connecter</button>
+    <button class="live-btn primary" id="btn-share-screen" onclick="startScreenShare()" style="display:none;">💻 Partager Écran</button>
+    <input type="text" id="remote-id-input" class="live-input" placeholder="ID de ton ami..." style="display:none;">
+    <button class="live-btn primary" id="btn-watch-live" onclick="connectToPeer()" style="display:none;">📺 Rejoindre le Live</button>
+  </div>
+</div>
+
+<!-- CONTAINER DU LIVE INTERACTIF -->
+<div id="live-video-container">
+  <div class="live-badge">En direct</div>
+  <video id="remote-video" autoplay playsinline controls></video>
+</div>
+
+<!-- ===================== HOME ===================== -->
+<div id="view-home" class="view active">
+  <div class="home-title">Mon Univers</div>
+  
+  <div class="half half-shal">
+    <div class="groove-deco"></div>
+    <div class="half-content">
+      <div class="half-eyebrow">Coin musique</div>
+      <div class="half-name">Shal</div>
+      <div class="half-sub">Ta bibliothèque, tes morceaux, ton tempo.</div>
+      <div class="half-count" id="home-shal-count">0 morceau</div>
+      <button class="enter-btn" onclick="enterUniverse('shal')">Entrer</button>
+    </div>
+  </div>
+  
+  <div class="seam"></div>
+  
+  <div class="half half-vimo">
+    <div class="strip-deco strip-left"></div>
+    <div class="strip-deco strip-right"></div>
+    <div class="half-content">
+      <div class="half-eyebrow">Coin cinéma</div>
+      <div class="half-name">Vimo</div>
+      <div class="half-sub">Tes films, tes séries, ta séance privée.</div>
+      <div class="half-count" id="home-vimo-count">0 film</div>
+      <button class="enter-btn" onclick="enterUniverse('vimo')">Entrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== GATE SCREEN ===================== -->
+<div id="view-gate" class="view">
+  <div class="gate-container">
+    <div class="gate-eyebrow" id="gate-eyebrow">Chargement</div>
+    <div class="gate-name" id="gate-name">Shal</div>
+    <div class="gate-loader">
+      <div class="gate-loader-bar" id="gate-loader-bar"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== SHAL ===================== -->
+<div id="view-shal" class="view" style="background:var(--shal-bg); color:var(--shal-text);">
+  <nav class="u-nav" style="background:rgba(20,18,15,.7); border-bottom:1px solid rgba(255,255,255,.06);">
+    <div class="u-nav-left">
+      <button class="back-link" onclick="showView('home')">← Univers</button>
+      <div class="u-logo" style="color:var(--shal-accent);">Shal</div>
+    </div>
+    <button class="add-btn" style="background:var(--shal-accent); color:#14120f;" onclick="openModal('shal')">+ Ajouter un morceau</button>
+  </nav>
+
+  <div class="u-hero">
+    <div class="u-hero-eyebrow" style="color:var(--shal-accent);">Bibliothèque personnelle</div>
+    <div class="u-hero-title">Ta musique, à ta façon</div>
+    <div class="u-hero-sub" style="color:var(--shal-dim);">Ajoute les morceaux locaux qui comptent pour toi et retrouve-les ici, sans algorithme.</div>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="shal-search" placeholder="Rechercher un titre, un artiste…" oninput="renderShal()">
+    <select id="shal-filter-genre" onchange="renderShal()">
+      <option value="">Tous les genres</option>
+      <option>Pop</option><option>Rock</option><option>Rap</option><option>Électro</option>
+      <option>Jazz</option><option>Classique</option><option>Reggae</option><option>Autre</option>
+    </select>
+  </div>
+
+  <div id="shal-empty" class="empty-state" style="display:none;">Aucun morceau pour l'instant.</div>
+  <div id="shal-grid" class="grid grid-shal"></div>
+</div>
+
+<!-- ===================== VIMO ===================== -->
+<div id="view-vimo" class="view" style="background:var(--vimo-bg); color:var(--vimo-text);">
+  <nav class="u-nav" style="background:rgba(16,13,15,.7); border-bottom:1px solid rgba(255,255,255,.06);">
+    <div class="u-nav-left">
+      <button class="back-link" onclick="showView('home')">← Univers</button>
+      <div class="u-logo" style="color:var(--vimo-accent);">Vimo</div>
+    </div>
+    <button class="add-btn" style="background:var(--vimo-accent); color:#100d0f;" onclick="openModal('vimo')">+ Ajouter un film</button>
+  </nav>
+
+  <div class="u-hero">
+    <div class="u-hero-eyebrow" style="color:var(--vimo-accent);">Cinémathèque personnelle</div>
+    <div class="u-hero-title">Ta séance privée</div>
+    <div class="u-hero-sub" style="color:var(--vimo-dim);">Films et séries locaux que tu veux regarder.</div>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="vimo-search" placeholder="Rechercher un titre…" oninput="renderVimo()">
+    <select id="vimo-filter-genre" onchange="renderVimo()">
+      <option value="">Tous les genres</option>
+      <option>Action</option><option>Drame</option><option>Comédie</option><option>Thriller</option>
+      <option>Science-fiction</option><option>Animation</option><option>Documentaire</option><option>Autre</option>
+    </select>
+  </div>
+
+  <div id="vimo-empty" class="empty-state" style="display:none;">Aucun film pour l'instant.</div>
+  <div id="vimo-grid" class="grid grid-vimo"></div>
+</div>
+
+<!-- ===================== MODALS ===================== -->
+<div class="modal-overlay" id="modal-shal">
+  <div class="modal" style="--modal-accent:#d8bd82;">
+    <h3 style="color:var(--shal-accent);">Ajouter un morceau</h3>
+    <div class="field"><label>Titre</label><input type="text" id="f-shal-title"></div>
+    <div class="field-row">
+      <div class="field"><label>Artiste</label><input type="text" id="f-shal-artist"></div>
+      <div class="field"><label>Album</label><input type="text" id="f-shal-album"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Genre</label>
+        <select id="f-shal-genre"><option>Pop</option><option>Rock</option><option>Rap</option><option>Électro</option><option>Jazz</option><option>Classique</option><option>Reggae</option><option>Autre</option></select>
+      </div>
+      <div class="field"><label>Durée</label><input type="text" id="f-shal-duration" placeholder="3:24"></div>
+    </div>
+    <div class="field"><label>Pochette (URL image)</label><input type="text" id="f-shal-cover" placeholder="https://…"></div>
+    <div class="field"><label>Fichier Audio Local (.mp3)</label><input type="file" id="f-shal-file" accept="audio/*"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal('shal')">Annuler</button>
+      <button class="btn-primary" style="background:var(--shal-accent);" onclick="saveShal()">Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-vimo">
+  <div class="modal" style="--modal-accent:#cda250;">
+    <h3 style="color:var(--vimo-accent);">Ajouter un film / série</h3>
+    <div class="field"><label>Titre</label><input type="text" id="f-vimo-title"></div>
+    <div class="field-row">
+      <div class="field"><label>Réalisateur</label><input type="text" id="f-vimo-director"></div>
+      <div class="field"><label>Année</label><input type="text" id="f-vimo-year"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Type</label>
+        <select id="f-vimo-type"><option>Film</option><option>Série</option></select>
+      </div>
+      <div class="field"><label>Genre</label>
+        <select id="f-vimo-genre"><option>Action</option><option>Drame</option><option>Comédie</option><option>Thriller</option><option>Science-fiction</option><option>Animation</option><option>Documentaire</option><option>Autre</option></select>
+      </div>
+    </div>
+    <div class="field"><label>Affiche (URL image)</label><input type="text" id="f-vimo-poster" placeholder="https://…"></div>
+    <div class="field"><label>Fichier Vidéo Local (.mp4)</label><input type="file" id="f-vimo-file" accept="video/*"></div>
+    <div class="field"><label>Ta note</label>
+      <div class="star-picker" id="f-vimo-stars">
+        <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal('vimo')">Annuler</button>
+      <button class="btn-primary" style="background:var(--vimo-accent);" onclick="saveVimo()">Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let shalItems = [];
+let vimoItems = [];
+let fileStorage = {}; 
+let currentStars = 0;
+
+/* VARIABLES POUR LE SYSTEME DE LIVE P2P (WEBRTC) */
+let peer = null;
+let localStream = null;
+let currentCall = null;
+
+function loadAll(){
+  try{ const s = localStorage.getItem('shal:tracks'); shalItems = s ? JSON.parse(s) : []; }catch(e){ shalItems = []; }
+  try{ const v = localStorage.getItem('vimo:items'); vimoItems = v ? JSON.parse(v) : []; }catch(e){ vimoItems = []; }
+  renderShal(); renderVimo(); updateHomeCounts();
+}
+
+function persistShal(){ localStorage.setItem('shal:tracks', JSON.stringify(shalItems)); }
+function persistVimo(){ localStorage.setItem('vimo:items', JSON.stringify(vimoItems)); }
+
+/* CONFIGURATION DU STREAM LIVE EN TEMPS REEL */
+function initLiveSystem() {
+  const customId = document.getElementById('peer-id-input').value.trim();
+  if(!customId) { showToast("Renseigne un ID unique pour toi"); return; }
+
+  // Initialisation du serveur PeerJS cloud public (gratuit)
+  peer = new Peer(customId);
+
+  peer.on('open', (id) => {
+    document.getElementById('live-dot').classList.add('active');
+    document.getElementById('live-status-text').innerHTML = `En ligne | ID : <strong>${id}</strong>`;
+    document.getElementById('btn-share-screen').style.display = 'inline-block';
+    document.getElementById('btn-watch-live').style.display = 'inline-block';
+    document.getElementById('remote-id-input').style.display = 'inline-block';
+    showToast("Connecté au hub Live !");
+  });
+
+  // Quand quelqu'un nous appelle (veut voir notre écran)
+  peer.on('call', (call) => {
+    if(localStream) {
+      call.answer(localStream);
+      currentCall = call;
+    } else {
+      showToast("Quelqu'un tente de rejoindre mais tu ne partages aucun stream.");
+    }
+  });
+
+  peer.on('error', (err) => {
+    console.error(err);
+    showToast("Erreur de connexion Live : " + err.type);
+  });
+}
+
+// Lancer le partage d'écran (ou l'onglet)
+async function startScreenShare() {
+  try {
+    localStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    showToast("Partage d'écran activé ! Donne ton ID à ton ami.");
+    
+    // Si l'utilisateur coupe le partage via l'interface du navigateur
+    localStream.getVideoTracks()[0].onended = () => {
+      showToast("Partage d'écran terminé.");
+      localStream = null;
+    };
+  } catch(e) {
+    console.error(e);
+    showToast("Impossible de récupérer l'écran.");
+  }
+}
+
+// Se connecter au flux en direct d'un ami
+function connectToPeer() {
+  const remoteId = document.getElementById('remote-id-input').value.trim();
+  if(!remoteId) { showToast("Entre l'ID de ton ami"); return; }
+
+  showToast("Connexion au live...");
+  // On envoie un flux factice ou vide juste pour initier la poignée de main WebRTC de réception
+  const fakeStream = new MediaStream();
+  const call = peer.call(remoteId, fakeStream);
+  
+  call.on('stream', (remoteStream) => {
+    const videoContainer = document.getElementById('live-video-container');
+    const remoteVideo = document.getElementById('remote-video');
+    
+    videoContainer.classList.add('active');
+    remoteVideo.srcObject = remoteStream;
+    showToast("Live reçu !");
+  });
+
+  call.on('close', () => {
+    document.getElementById('live-video-container').classList.remove('active');
+    showToast("Le Live a pris fin.");
+  });
+  
+  currentCall = call;
+}
+
+function enterUniverse(universeName) {
+  const gateView = document.getElementById('view-gate');
+  const gateName = document.getElementById('gate-name');
+  const gateEyebrow = document.getElementById('gate-eyebrow');
+  const loaderBar = document.getElementById('gate-loader-bar');
+
+  if(universeName === 'shal') {
+    gateView.style.background = 'var(--shal-bg)';
+    gateName.style.color = 'var(--shal-text)';
+    gateName.textContent = 'Shal';
+    gateEyebrow.textContent = 'Chargement de la bibliothèque';
+    loaderBar.style.color = 'var(--shal-accent)';
+  } else {
+    gateView.style.background = 'var(--vimo-bg)';
+    gateName.style.color = 'var(--vimo-text)';
+    gateName.textContent = 'Vimo';
+    gateEyebrow.textContent = 'Préparation de la salle';
+    loaderBar.style.color = 'var(--vimo-accent)';
+  }
+
+  showView('gate');
+  setTimeout(() => { showView(universeName); }, 1000);
+}
+
+function showView(name){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  const currentView = document.getElementById('view-'+name);
+  currentView.classList.add('active');
+  currentView.scrollTop = 0;
+}
+
+function updateHomeCounts(){
+  document.getElementById('home-shal-count').textContent = shalItems.length + (shalItems.length>1?' morceaux':' morceau');
+  document.getElementById('home-vimo-count').textContent = vimoItems.length + (vimoItems.length>1?' films':' film');
+}
+
+function openModal(kind){
+  document.getElementById('modal-'+kind).classList.add('active');
+  if(kind==='vimo'){ currentStars=0; updateStars(); }
+}
+function closeModal(kind){
+  document.getElementById('modal-'+kind).classList.remove('active');
+  clearForm(kind);
+}
+document.querySelectorAll('.modal-overlay').forEach(ov=>{
+  ov.addEventListener('click', e=>{ if(e.target===ov) ov.classList.remove('active'); });
+});
+
+function clearForm(kind){
+  if(kind==='shal'){
+    ['f-shal-title','f-shal-artist','f-shal-album','f-shal-duration','f-shal-cover','f-shal-file'].forEach(id=>document.getElementById(id).value='');
+  } else {
+    ['f-vimo-title','f-vimo-director','f-vimo-year','f-vimo-poster','f-vimo-file'].forEach(id=>document.getElementById(id).value='');
+    currentStars=0; updateStars();
+  }
+}
+
+document.getElementById('f-vimo-stars').addEventListener('click', e=>{
+  if(e.target.dataset.v){ currentStars = parseInt(e.target.dataset.v); updateStars(); }
+});
+function updateStars(){
+  document.querySelectorAll('#f-vimo-stars span').forEach(s=>{
+    s.classList.toggle('active', parseInt(s.dataset.v) <= currentStars);
+  });
+}
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+function handleRebindFile(id, inputEl, type) {
+  if (inputEl.files && inputEl.files[0]) {
+    fileStorage[id] = inputEl.files[0];
+    if(type === 'audio') renderShal(); else renderVimo();
+  }
+}
+
+function togglePlay(id, type) {
+  const player = document.getElementById(type + '-player-' + id);
+  if (player) {
+    if (player.paused) player.play(); else player.pause();
+  }
+}
+
+function saveShal(){
+  const title = document.getElementById('f-shal-title').value.trim();
+  const artist = document.getElementById('f-shal-artist').value.trim();
+  const fileInput = document.getElementById('f-shal-file');
+  if(!title || !artist){ showToast('Titre et artiste requis'); return; }
+  
+  const itemId = 's' + Date.now();
+  if (fileInput.files.length > 0) fileStorage[itemId] = fileInput.files[0];
+
+  shalItems.unshift({
+    id: itemId, title, artist,
+    album: document.getElementById('f-shal-album').value.trim(),
+    genre: document.getElementById('f-shal-genre').value,
+    duration: document.getElementById('f-shal-duration').value.trim(),
+    cover: document.getElementById('f-shal-cover').value.trim()
+  });
+  persistShal(); renderShal(); updateHomeCounts(); closeModal('shal');
+}
+
+function deleteShal(id){
+  shalItems = shalItems.filter(i=>i.id!==id);
+  if(fileStorage[id]) delete fileStorage[id];
+  persistShal(); renderShal(); updateHomeCounts();
+}
+
+function renderShal(){
+  const search = document.getElementById('shal-search').value.toLowerCase();
+  const genre = document.getElementById('shal-filter-genre').value;
+  const grid = document.getElementById('shal-grid');
+  const filtered = shalItems.filter(i=> (!search || i.title.toLowerCase().includes(search) || i.artist.toLowerCase().includes(search)) && (!genre || i.genre===genre));
+  
+  document.getElementById('shal-empty').style.display = shalItems.length===0 ? 'block' : 'none';
+  grid.innerHTML = filtered.map(i=>{
+    const srcUrl = fileStorage[i.id] ? URL.createObjectURL(fileStorage[i.id]) : '';
+    return `
+    <div class="track-card">
+      <div class="card-actions"><button class="icon-btn" onclick="deleteShal('${i.id}')">✕</button></div>
+      <div class="cover-wrap" onclick="togglePlay('${i.id}', 'audio')">
+        ${i.cover ? `<img src="${escapeAttr(i.cover)}" alt="">` : `<div class="no-cover">♪</div>`}
+      </div>
+      <div class="t-title">${escapeHtml(i.title)}</div>
+      <div class="t-artist">${escapeHtml(i.artist)}${i.album?' · '+escapeHtml(i.album):''}</div>
+      <div class="t-meta">${i.genre?`<span class="tag">${escapeHtml(i.genre)}</span>`:''}<span>${escapeHtml(i.duration||'')}</span></div>
+      <div style="margin-top:10px;">
+        ${srcUrl ? `<audio id="audio-player-${i.id}" class="mini-player" controls src="${srcUrl}"></audio>` : 
+        `<input type="file" accept="audio/*" onchange="handleRebindFile('${i.id}', this, 'audio')" style="width:100%; font-size:10px;">`}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function saveVimo(){
+  const title = document.getElementById('f-vimo-title').value.trim();
+  const fileInput = document.getElementById('f-vimo-file');
+  if(!title){ showToast('Titre requis'); return; }
+  
+  const itemId = 'v' + Date.now();
+  if (fileInput.files.length > 0) fileStorage[itemId] = fileInput.files[0];
+
+  vimoItems.unshift({
+    id: itemId, title,
+    director: document.getElementById('f-vimo-director').value.trim(),
+    year: document.getElementById('f-vimo-year').value.trim(),
+    type: document.getElementById('f-vimo-type').value,
+    genre: document.getElementById('f-vimo-genre').value,
+    poster: document.getElementById('f-vimo-poster').value.trim(),
+    rating: currentStars
+  });
+  persistVimo(); renderVimo(); updateHomeCounts(); closeModal('vimo');
+}
+
+function deleteVimo(id){
+  vimoItems = vimoItems.filter(i=>i.id!==id);
+  if(fileStorage[id]) delete fileStorage[id];
+  persistVimo(); renderVimo(); updateHomeCounts();
+}
+
+function renderVimo(){
+  const search = document.getElementById('vimo-search').value.toLowerCase();
+  const genre = document.getElementById('vimo-filter-genre').value;
+  const grid = document.getElementById('vimo-grid');
+  const filtered = vimoItems.filter(i=> (!search || i.title.toLowerCase().includes(search)) && (!genre || i.genre===genre));
+  
+  document.getElementById('vimo-empty').style.display = vimoItems.length===0 ? 'block' : 'none';
+  grid.innerHTML = filtered.map(i=>{
+    const srcUrl = fileStorage[i.id] ? URL.createObjectURL(fileStorage[i.id]) : '';
+    return `
+    <div class="film-card">
+      <div class="card-actions"><button class="icon-btn" onclick="deleteVimo('${i.id}')">✕</button></div>
+      <div class="poster-wrap" onclick="togglePlay('${i.id}', 'video')">
+        ${i.poster ? `<img src="${escapeAttr(i.poster)}" alt="">` : `<div class="no-poster">${escapeHtml(i.title)}</div>`}
+      </div>
+      <div class="film-body">
+        <div class="f-type">${escapeHtml(i.type)}</div>
+        <div class="f-title">${escapeHtml(i.title)}</div>
+        <div class="f-meta"><span class="f-year">${escapeHtml(i.year)}</span><span class="stars">${'★'.repeat(i.rating)}${'☆'.repeat(5-i.rating)}</span></div>
+        <div style="margin-top:10px;">
+          ${srcUrl ? `<video id="video-player-${i.id}" class="vimo-player" controls src="${srcUrl}"></video>` : 
+          `<input type="file" accept="video/*" onchange="handleRebindFile('${i.id}', this, 'video')" style="width:100%; font-size:10px;">`}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escapeAttr(s){ return escapeHtml(s); }
+loadAll();
+</script>
+</body>
+</html>
